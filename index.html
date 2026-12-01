@@ -66,6 +66,8 @@ ul{list-style:none;margin:0;padding:0}
 .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .day{border-top:2px solid var(--line);padding:10px 0 6px}
 .day h3{font-size:19px;display:flex;gap:8px;align-items:center}
+.dh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.plus{font:700 14px Nunito,sans-serif;border:0;background:none;color:var(--redd);min-height:44px;padding:0 6px;cursor:pointer;white-space:nowrap}
 .day.today h3::after{content:"Aujourd'hui";font:700 12px Nunito,sans-serif;background:var(--sun);color:#3a2a00;border-radius:99px;padding:2px 8px}
 .ev{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:10px;align-items:start;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:8px 0;cursor:pointer;border-radius:10px}
 .ev:hover{background:var(--soft)}
@@ -224,6 +226,7 @@ let store=null;
 const SLOW="Connexion lente : les données ne sont peut-être pas à jour.";
 
 function note(m){$("#note").textContent=m||""}
+let ft=null;function flash(m){note(m);clearTimeout(ft);ft=setTimeout(()=>{if($("#note").textContent===m)note("")},2500)}
 
 function memStore(){
   const data={courses:new Map(),agenda:new Map(),membres:new Map()},subs={};let n=0;
@@ -279,7 +282,7 @@ function renderWeek(){
     const ds=ymd(d);
     const evs=S.agenda.filter(e=>occurs(e,ds,(d.getDay()+6)%7)&&(!S.filter||e.who===S.filter||!e.who)).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
     const name=d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric"});
-    return`<div class="day ${ds===today?"today":""}"><h3>${esc(name.charAt(0).toUpperCase()+name.slice(1))}</h3>${evs.length?evs.map(e=>{
+    return`<div class="day ${ds===today?"today":""}"><div class="dh"><h3>${esc(name.charAt(0).toUpperCase()+name.slice(1))}</h3><button type="button" class="plus w" data-act="addday" data-d="${ds}">+ Ajouter</button></div>${evs.length?evs.map(e=>{
       const m=memberOf(e.who);
       return`<button class="ev" data-act="edit" data-id="${esc(e.id)}" data-d="${ds}"><span class="tm ${e.time?"":"allday"}">${e.time?esc(hh(e.time)):"Journée"}</span>
       <span><span class="et">${esc(e.title)}</span><span class="ew"><span class="dot" style="background:${m?esc(m.color):"var(--mute)"}"></span>${m?esc(m.name):"Toute la famille"}${e.end?" · jusqu'à "+esc(hh(e.end)):""}</span>${e.repeat?`<span class="rp">↻ ${esc(serieLabel(e))}</span>`:""}</span></button>`}).join(""):`<p class="free">Rien de prévu</p>`}</div>`;
@@ -323,7 +326,7 @@ function renderDays(){
 }
 function setRep(on){$("#e-rep").checked=on;$("#e-repbox").hidden=!on;$("#e-dlbl").textContent=on?"À partir du":"Date";
   if(on&&!S.days.length){const v=$("#e-date").value;const d=v?new Date(v+"T12:00"):new Date();S.days=[(d.getDay()+6)%7]}renderDays()}
-function resetEv(){S.editing=null;S.editDay=null;S.days=[];S.pauses=[];renderPauses();$("#f-ev").reset();$("#e-date").value=ymd(new Date());$("#e-save").textContent="Ajouter";$("#e-editbar").hidden=true;$("#e-skip").hidden=true;$("#e-del").textContent="Supprimer";setRep(false)}
+function resetEv(keep){const kd=$("#e-date").value,kw=$("#e-who").value;S.editing=null;S.editDay=null;S.days=[];S.pauses=[];renderPauses();$("#f-ev").reset();$("#e-date").value=ymd(new Date());$("#e-save").textContent="Ajouter";$("#e-editbar").hidden=true;$("#e-skip").hidden=true;$("#e-del").textContent="Supprimer";setRep(false);if(keep){if(kd)$("#e-date").value=kd;$("#e-who").value=kw}}
 
 /* ---------- Famille ---------- */
 function renderFamily(){
@@ -346,7 +349,7 @@ $("#f-ev").addEventListener("submit",e=>{e.preventDefault();const title=$("#e-ti
   const d={title,date:$("#e-date").value,time:$("#e-time").value||"",end:$("#e-end").value||"",who:$("#e-who").value,
     repeat:rep?"weekly":"",days:rep?[...S.days].sort((a,b)=>a-b):[],until:rep?($("#e-until").value||""):"",pauses:rep?S.pauses.slice():[]};
   if(rep&&d.until&&d.until<d.date){note("La date de fin doit être après la date de début.");return}
-  const id=S.editing;resetEv();
+  const id=S.editing;resetEv(true);flash((id?"Modifié":"Ajouté")+" : "+title+", "+short(d.date));
   act(()=>id?store.upd("agenda",id,d):store.add("agenda",{...d,at:Date.now()}))});
 $("#e-cancel").addEventListener("click",resetEv);
 $("#e-rep").addEventListener("change",e=>setRep(e.target.checked));
@@ -366,6 +369,7 @@ document.addEventListener("click",e=>{
   else if(a==="delmem")act(()=>store.del("membres",id));
   else if(a==="filter"){S.filter=id;renderWeek()}
   else if(a==="color"){S.color=id;renderFamily()}
+  else if(a==="addday"){resetEv(true);$("#e-date").value=b.dataset.d;$("#f-ev").scrollIntoView({behavior:"smooth",block:"start"});$("#e-title").focus()}
   else if(a==="until")presetUntil(id);
   else if(a==="addpause"){let f=$("#p-from").value,t=$("#p-to").value||f;if(!f){note("Indiquez le début de la pause.");return}
     if(t<f)[f,t]=[t,f];S.pauses=[...S.pauses,{from:f,to:t}].sort((x,y)=>x.from.localeCompare(y.from));$("#p-from").value="";$("#p-to").value="";renderPauses()}
